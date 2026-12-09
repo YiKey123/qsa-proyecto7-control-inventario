@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Control de Inventario · INF-382</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-tag">INF-382 · Proyecto 7</span>
+          <h1>Sistema de Control de Inventario</h1>
+        </div>
+
+        <div class="session-panel" aria-label="Sesión de usuario">
+          <div class="session-info">
+            <span id="session-status-dot" class="status-dot active"></span>
+            <div>
+              <div id="user-name" class="user-name">Encargado de Inventario</div>
+              <div id="user-role" class="user-role">Rol: Encargado de Inventario · Sesión activa</div>
+            </div>
+          </div>
+          <button id="btn-session-toggle" type="button" class="btn btn-secondary">
+            Cerrar sesión
+          </button>
+        </div>
+      </header>
+
+      <section class="rnf-bar" aria-label="Indicadores de calidad RNF1 y RNF2">
+        <div class="rnf-pill">
+          <span class="rnf-label">RNF1 Almacenamiento:</span>
+          <strong id="rnf1-indicator" class="rnf-value ok">
+            localStorage activo · Integridad JSON verificada
+          </strong>
+        </div>
+        <div class="rnf-pill">
+          <span class="rnf-label">RNF2 Tiempo de respuesta:</span>
+          <strong id="rnf2-indicator" class="rnf-value ok">
+            0.00 ms (&lt; 3000 ms)
+          </strong>
+        </div>
+      </section>
+
+      <main class="main-grid">
+        <section class="card" aria-labelledby="rf1-heading">
+          <div class="card-header">
+            <h2 id="rf1-heading">Registrar Producto</h2>
+            <span class="badge">RF1</span>
+          </div>
+          <form id="form-registrar" class="form-grid" novalidate>
+            <label class="field">
+              <span>Código</span>
+              <input
+                id="reg-codigo"
+                name="codigo"
+                type="text"
+                placeholder="Ej. P-001"
+                required
+                autocomplete="off"
+              />
+            </label>
+            <label class="field">
+              <span>Nombre</span>
+              <input
+                id="reg-nombre"
+                name="nombre"
+                type="text"
+                placeholder="Ej. Teclado Mecánico"
+                required
+                autocomplete="off"
+              />
+            </label>
+            <label class="field">
+              <span>Stock inicial</span>
+              <input
+                id="reg-stock"
+                name="cantidadStock"
+                type="number"
+                min="0"
+                step="1"
+                value="0"
+                required
+              />
+            </label>
+            <label class="field">
+              <span>Stock mínimo</span>
+              <input
+                id="reg-minimo"
+                name="stockMinimo"
+                type="number"
+                min="0"
+                step="1"
+                value="5"
+                required
+              />
+            </label>
+            <div class="form-actions">
+              <button id="btn-registrar" type="submit" class="btn btn-primary">
+                Registrar producto
+              </button>
+            </div>
+          </form>
+          <p id="feedback-rf1" class="feedback" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="card" aria-labelledby="rf2-heading">
+          <div class="card-header">
+            <h2 id="rf2-heading">Actualizar Stock</h2>
+            <span class="badge">RF2</span>
+          </div>
+          <form id="form-movimiento" class="form-grid" novalidate>
+            <label class="field field-full">
+              <span>Producto</span>
+              <select id="mov-producto" name="idProducto" required>
+                <option value="">Seleccione un producto...</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Tipo de movimiento</span>
+              <select id="mov-tipo" name="tipoMovimiento">
+                <option value="INGRESO">Ingreso (+)</option>
+                <option value="EGRESO">Egreso (-)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Cantidad</span>
+              <input
+                id="mov-cantidad"
+                name="cantidad"
+                type="number"
+                min="1"
+                step="1"
+                value="1"
+                required
+              />
+            </label>
+            <div class="form-actions">
+              <button id="btn-actualizar-stock" type="submit" class="btn btn-primary">
+                Aplicar movimiento
+              </button>
+            </div>
+          </form>
+          <p id="feedback-rf2" class="feedback" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="card card-wide" aria-labelledby="rf4-heading">
+          <div class="card-header">
+            <h2 id="rf4-heading">Alertas de Stock Mínimo</h2>
+            <span id="alertas-count" class="badge badge-alert">RF4 · 0 activas</span>
+          </div>
+          <div id="alertas-container" class="alerts-list" aria-live="polite">
+            <p class="empty-state">Sin alertas activas de stock mínimo.</p>
+          </div>
+        </section>
+
+        <section class="card card-wide" aria-labelledby="rf3-heading">
+          <div class="card-header">
+            <h2 id="rf3-heading">Consultar Existencias</h2>
+            <span id="total-productos" class="badge">RF3 · 0 productos</span>
+          </div>
+
+          <div class="search-bar">
+            <input
+              id="buscador-productos"
+              type="search"
+              placeholder="Buscar por código o nombre..."
+              aria-label="Buscar por código o nombre"
+            />
+            <button id="btn-limpiar-busqueda" type="button" class="btn btn-secondary">
+              Limpiar
+            </button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="inventory-table">
+              <thead>
+                <tr>
+                  <th>Código</th>
+                  <th>Nombre</th>
+                  <th class="num">Stock actual</th>
+                  <th class="num">Stock mínimo</th>
+                  <th>Estado</th>
+                  <th class="actions-col">Ajuste rápido (RF2)</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-existencias-body">
+                <tr>
+                  <td colspan="6" class="empty-state">
+                    No hay productos registrados todavía.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
+

@@ -1,0 +1,81 @@
+{
+  "id": "Proyecto7_Control_Inventario_QSA",
+  "documents": [
+    {
+      "id": "Proyecto7_Control_Inventario_QSA",
+      "guid": "deb606dc-50dc-495b-a6f7-91724e7a9cd0",
+      "lastId": 1,
+      "createdOn": "2026-12-09T04:35:58.553Z",
+      "createdBy": {
+        "name": "Giann",
+        "email": "giannkalef456@gmail.com",
+        "company": ""
+      },
+      "lastChangedOn": "2026-12-09T04:46:01.102Z",
+      "lastChangedBy": {
+        "name": "Giann",
+        "email": "giannkalef456@gmail.com",
+        "company": ""
+      },
+      "data": [
+        {
+          "id": "1",
+          "guid": "65ebc14c-99d3-4669-9b65-944e874d622a",
+          "history": [
+            {
+              "affectedNodeId": "#",
+              "changedBy": {
+                "company": "",
+                "email": "giannkalef456@gmail.com",
+                "name": "Giann"
+              },
+              "changedOn": "2026-12-09T04:36:02.335Z",
+              "docId": "Proyecto7_Control_Inventario_QSA",
+              "structureAction": "Create"
+            }
+          ]
+        }
+      ],
+      "attributes": {
+        "active": {
+          "name": "active",
+          "type": "bool"
+        },
+        "type": {
+          "name": "type",
+          "type": "string"
+        }
+      },
+      "templateColumns": {
+      },
+      "views": {
+        "Primary": {
+          "columns": [
+            {
+              "columnId": "id",
+              "width": 65
+            },
+            {
+              "columnId": "description",
+              "width": 500
+            }
+          ],
+          "default": true
+        }
+      }
+    }
+  ],
+  "attachments": {
+  },
+  "traceability": {
+    "reference": {
+      "name": "Reference",
+      "source": "References",
+      "target": "Referenced by"
+    }
+  },
+  "metadata": {
+    "format": "2.22",
+    "saveHistory": true
+  }
+}
