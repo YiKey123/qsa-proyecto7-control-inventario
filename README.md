@@ -1,0 +1,1 @@
+# qsa-proyecto7-control-inventario
