@@ -58,13 +58,54 @@ export class InventarioController {
       return { ok: false, mensaje: 'Datos de producto inválidos' };
     }
 
-    const cantidadInicial = Number(datos.cantidadStock ?? datos.cantidadInicial ?? 0);
-    const stockMinimo = Number(datos.stockMinimo ?? 0);
+    const codigoRaw = String(datos.codigo ?? '').trim();
+    const nombreRaw = String(datos.nombre ?? '').trim();
+
+    if (!codigoRaw || !nombreRaw) {
+      return {
+        ok: false,
+        mensaje: 'Debe ingresar un código y un nombre válidos para el producto'
+      };
+    }
+
+    if (/[<>]/.test(codigoRaw) || /[<>]/.test(nombreRaw)) {
+      return {
+        ok: false,
+        mensaje: 'Código o nombre contienen caracteres no permitidos (< o >)'
+      };
+    }
+
+    const rawStock = datos.cantidadStock ?? datos.cantidadInicial ?? 0;
+    const rawMinimo = datos.stockMinimo ?? 0;
+    const cantidadInicial = rawStock === '' ? NaN : Number(rawStock);
+    const stockMinimo = rawMinimo === '' ? NaN : Number(rawMinimo);
+
+    if (
+      !Number.isFinite(cantidadInicial) ||
+      !Number.isInteger(cantidadInicial) ||
+      cantidadInicial < 0
+    ) {
+      return {
+        ok: false,
+        mensaje: 'El stock inicial debe ser un número entero mayor o igual a 0'
+      };
+    }
+
+    if (
+      !Number.isFinite(stockMinimo) ||
+      !Number.isInteger(stockMinimo) ||
+      stockMinimo < 0
+    ) {
+      return {
+        ok: false,
+        mensaje: 'El stock mínimo debe ser un número entero mayor o igual a 0'
+      };
+    }
 
     const producto = new Producto(
       datos.idProducto ?? 0,
-      String(datos.codigo ?? '').trim(),
-      String(datos.nombre ?? '').trim(),
+      codigoRaw,
+      nombreRaw,
       cantidadInicial,
       stockMinimo
     );
@@ -72,7 +113,7 @@ export class InventarioController {
     if (!producto.validarDatos()) {
       return {
         ok: false,
-        mensaje: 'Código, nombre o cantidades inválidas (no se permiten valores negativos)'
+        mensaje: 'Datos de producto inválidos'
       };
     }
 
@@ -80,7 +121,7 @@ export class InventarioController {
     if (!guardado) {
       return {
         ok: false,
-        mensaje: 'No se pudo guardar el producto (código duplicado o error de almacenamiento)'
+        mensaje: 'Ya existe un producto con ese código o hubo un error al guardar'
       };
     }
 
