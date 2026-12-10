@@ -2,10 +2,22 @@ import { AlertaStock } from './AlertaStock.js';
 
 const ALERTS_STORAGE_KEY = 'qsa_p7_inventario_alertas_v1';
 
+function buildAlertMessage(producto) {
+  const stock = Number(producto?.cantidadStock ?? 0);
+  const minimo = Number(producto?.stockMinimo ?? 0);
+  const nombre = String(producto?.nombre ?? 'Producto');
+  const codigo = producto?.codigo ? ` (${producto.codigo})` : '';
+  if (stock === 0) {
+    return `Stock agotado para ${nombre}${codigo}: 0 / mín. ${minimo}`;
+  }
+  return `Stock bajo mínimo para ${nombre}${codigo}: ${stock} / mín. ${minimo}`;
+}
+
 export class GestorAlertas {
   constructor(initialAlerts = null) {
     this._memoryAlerts = Array.isArray(initialAlerts) ? [...initialAlerts] : null;
     this.alertasActivas = this._loadAlerts();
+    this._saveAlerts();
   }
 
   _hasBrowserStorage() {
@@ -39,13 +51,20 @@ export class GestorAlertas {
   }
 
   _hydrateAlert(data) {
-    return new AlertaStock(
-      Number(data.idAlerta) || 1,
-      Number(data.idProducto),
-      String(data.mensaje ?? ''),
-      String(data.nivelSeveridad ?? 'ADVERTENCIA'),
-      Boolean(data.resuelta)
-    );
+    const item = data && typeof data === 'object' ? data : {};
+    const severidad = item.nivelSeveridad === 'CRITICO' ? 'CRITICO' : 'ADVERTENCIA';
+    const mensajeFallback =
+      item.mensaje && String(item.mensaje).trim().length > 0
+        ? String(item.mensaje).trim()
+        : `Producto #${item.idProducto ?? '?'} por debajo o en el stock mínimo`;
+
+    return new AlertaStock({
+      idAlerta: item.idAlerta || undefined,
+      idProducto: Number(item.idProducto) || 0,
+      mensaje: mensajeFallback,
+      nivelSeveridad: severidad,
+      resuelta: Boolean(item.resuelta)
+    });
   }
 
   _saveAlerts() {
@@ -93,7 +112,7 @@ export class GestorAlertas {
       } else {
         alertaExistente.nivelSeveridad =
           producto.cantidadStock === 0 ? 'CRITICO' : 'ADVERTENCIA';
-        alertaExistente.mensaje = `Stock crítico: ${producto.nombre} (${producto.cantidadStock} unid. / mín. ${producto.stockMinimo})`;
+        alertaExistente.mensaje = buildAlertMessage(producto);
         this._saveAlerts();
       }
       return true;
@@ -104,17 +123,12 @@ export class GestorAlertas {
   }
 
   emitirAlerta(producto) {
-    const maxId = this.alertasActivas.reduce(
-      (max, a) => Math.max(max, Number(a.idAlerta) || 0),
-      0
-    );
-    const nuevaAlerta = new AlertaStock(
-      maxId + 1,
-      producto.idProducto,
-      `Stock crítico: ${producto.nombre} (${producto.cantidadStock} unid. / mín. ${producto.stockMinimo})`,
-      producto.cantidadStock === 0 ? 'CRITICO' : 'ADVERTENCIA',
-      false
-    );
+    const nuevaAlerta = new AlertaStock({
+      idProducto: producto.idProducto,
+      mensaje: buildAlertMessage(producto),
+      nivelSeveridad: producto.cantidadStock === 0 ? 'CRITICO' : 'ADVERTENCIA',
+      resuelta: false
+    });
     this.alertasActivas.push(nuevaAlerta);
     this._saveAlerts();
     return nuevaAlerta;
