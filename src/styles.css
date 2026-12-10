@@ -408,6 +408,18 @@ body {
   padding: 10px 0;
 }
 
+.btn-danger {
+  background-color: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+.btn-danger:hover {
+  background-color: #fecaca;
+  color: #991b1b;
+}
+
+
 @media (max-width: 760px) {
   .main-grid {
     grid-template-columns: 1fr;
