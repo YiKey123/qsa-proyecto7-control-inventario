@@ -215,6 +215,36 @@ export class InventarioController {
     };
   }
 
+  eliminarProducto(idProducto) {
+    const producto = this.repositorio.buscarPorId(idProducto);
+    if (!producto) {
+      return {
+        ok: false,
+        mensaje: 'El producto seleccionado no existe'
+      };
+    }
+
+    const eliminado = this.repositorio.eliminarProductoBD(producto.idProducto);
+    if (!eliminado) {
+      return {
+        ok: false,
+        mensaje: 'No se pudo eliminar el producto del almacenamiento'
+      };
+    }
+
+    if (typeof this.gestorAlertas.eliminarAlertasDeProducto === 'function') {
+      this.gestorAlertas.eliminarAlertasDeProducto(producto.idProducto);
+    } else {
+      this.gestorAlertas.resolverAlertaSiExiste(producto.idProducto);
+    }
+
+    return {
+      ok: true,
+      mensaje: `Producto "${producto.codigo} · ${producto.nombre}" eliminado correctamente`,
+      producto
+    };
+  }
+
   consultarExistencias(filtro = '') {
     return this.repositorio.obtenerProductos(filtro);
   }
