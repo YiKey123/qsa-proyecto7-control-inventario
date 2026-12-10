@@ -1,61 +1,141 @@
 import { AlertaStock } from './AlertaStock.js';
 
-/**
- * CL-07: Gestor encargado de evaluar, emitir y listar alertas de stock mínimo (RF4).
- */
+const ALERTS_STORAGE_KEY = 'qsa_p7_inventario_alertas_v1';
+
 export class GestorAlertas {
-  constructor() {
-    /** @type {AlertaStock[]} */
-    this.alertasActivas = [];
+  constructor(initialAlerts = null) {
+    this._memoryAlerts = Array.isArray(initialAlerts) ? [...initialAlerts] : null;
+    this.alertasActivas = this._loadAlerts();
   }
 
-  /**
-   * Evalúa si el producto está en o bajo su stock mínimo.
-   * Complejidad Ciclomática de McCabe V(G) = 4 (exactamente 3 estructuras if).
-   * @param {import('./Producto.js').Producto} producto
-   * @returns {boolean} True si existe alerta activa para el producto; false en caso contrario.
-   */
+  _hasBrowserStorage() {
+    return (
+      this._memoryAlerts === null &&
+      typeof globalThis !== 'undefined' &&
+      typeof globalThis.localStorage !== 'undefined'
+    );
+  }
+
+  _loadAlerts() {
+    if (this._memoryAlerts !== null) {
+      return this._memoryAlerts.map((a) => this._hydrateAlert(a));
+    }
+    if (!this._hasBrowserStorage()) {
+      return [];
+    }
+    try {
+      const raw = globalThis.localStorage.getItem(ALERTS_STORAGE_KEY);
+      if (!raw) {
+        return [];
+      }
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        return [];
+      }
+      return parsed.map((a) => this._hydrateAlert(a));
+    } catch {
+      return [];
+    }
+  }
+
+  _hydrateAlert(data) {
+    const alerta = new AlertaStock(
+      Number(data.idAlerta) || 1,
+      Number(data.idProducto),
+      String(data.mensaje ?? ''),
+      String(data.nivelSeveridad ?? 'ADVERTENCIA'),
+      Boolean(data.resuelta)
+    );
+    return alerta;
+  }
+
+  _saveAlerts() {
+    const plain = this.alertasActivas.map((a) => ({
+      idAlerta: a.idAlerta,
+      idProducto: a.idProducto,
+      mensaje: a.mensaje,
+      nivelSeveridad: a.nivelSeveridad,
+      resuelta: Boolean(a.resuelta)
+    }));
+
+    if (this._memoryAlerts !== null) {
+      this._memoryAlerts = plain;
+      return;
+    }
+    if (!this._hasBrowserStorage()) {
+      return;
+    }
+    try {
+      globalThis.localStorage.setItem(ALERTS_STORAGE_KEY, JSON.stringify(plain));
+    } catch {
+      // Ignorar errores de cuota de almacenamiento
+    }
+  }
+
   verificarStockMinimo(producto) {
-    if (!producto || typeof producto.stockMinimo !== 'number' || producto.stockMinimo < 0) {
+    if (
+      !producto ||
+      typeof producto.cantidadStock !== 'number' ||
+      typeof producto.stockMinimo !== 'number' ||
+      Number.isNaN(producto.cantidadStock) ||
+      Number.isNaN(producto.stockMinimo) ||
+      producto.stockMinimo < 0
+    ) {
       return false;
     }
 
     if (producto.cantidadStock <= producto.stockMinimo) {
       const alertaExistente = this.alertasActivas.find(
-        (alerta) => alerta.idProducto === producto.idProducto && !alerta.resuelta
+        (a) => Number(a.idProducto) === Number(producto.idProducto) && !a.resuelta
       );
 
       if (!alertaExistente) {
         this.emitirAlerta(producto);
       } else {
-        alertaExistente.crearAlerta(producto);
+        alertaExistente.nivelSeveridad =
+          producto.cantidadStock === 0 ? 'CRITICO' : 'ADVERTENCIA';
+        alertaExistente.mensaje = `Stock crítico: ${producto.nombre} (${producto.cantidadStock} unid. / mín. ${producto.stockMinimo})`;
+        this._saveAlerts();
       }
       return true;
-    } else {
-      this.alertasActivas
-        .filter((alerta) => alerta.idProducto === producto.idProducto && !alerta.resuelta)
-        .forEach((alerta) => alerta.marcarResuelta());
-      return false;
+    }
+
+    this.resolverAlertaSiExiste(producto.idProducto);
+    return false;
+  }
+
+  emitirAlerta(producto) {
+    const maxId = this.alertasActivas.reduce(
+      (max, a) => Math.max(max, Number(a.idAlerta) || 0),
+      0
+    );
+    const nuevaAlerta = new AlertaStock(
+      maxId + 1,
+      producto.idProducto,
+      `Stock crítico: ${producto.nombre} (${producto.cantidadStock} unid. / mín. ${producto.stockMinimo})`,
+      producto.cantidadStock === 0 ? 'CRITICO' : 'ADVERTENCIA',
+      false
+    );
+    this.alertasActivas.push(nuevaAlerta);
+    this._saveAlerts();
+    return nuevaAlerta;
+  }
+
+  resolverAlertaSiExiste(idProducto) {
+    const targetId = Number(idProducto);
+    let changed = false;
+    for (const alerta of this.alertasActivas) {
+      if (Number(alerta.idProducto) === targetId && !alerta.resuelta) {
+        alerta.marcarResuelta();
+        changed = true;
+      }
+    }
+    if (changed) {
+      this._saveAlerts();
     }
   }
 
-  /**
-   * Emite una nueva alerta de stock mínimo y la registra en alertasActivas.
-   * @param {import('./Producto.js').Producto} producto
-   * @returns {AlertaStock}
-   */
-  emitirAlerta(producto) {
-    const alerta = new AlertaStock().crearAlerta(producto);
-    this.alertasActivas.push(alerta);
-    return alerta;
-  }
-
-  /**
-   * Lista todas las alertas activas (no resueltas).
-   * @returns {AlertaStock[]}
-   */
   listarAlertas() {
-    return this.alertasActivas.filter((alerta) => !alerta.resuelta);
+    return this.alertasActivas.filter((a) => !a.resuelta);
   }
 }
-
