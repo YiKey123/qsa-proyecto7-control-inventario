@@ -111,9 +111,11 @@ export class RepositorioInventario {
     }
 
     const maxId = productos.reduce((acc, p) => Math.max(acc, Number(p.idProducto) || 0), 0);
-    const idAsignado = Number(producto.idProducto) > 0 && !productos.some((p) => Number(p.idProducto) === Number(producto.idProducto))
-      ? Number(producto.idProducto)
-      : maxId + 1;
+    const idAsignado =
+      Number(producto.idProducto) > 0 &&
+      !productos.some((p) => Number(p.idProducto) === Number(producto.idProducto))
+        ? Number(producto.idProducto)
+        : maxId + 1;
 
     if (typeof producto === 'object') {
       producto.idProducto = idAsignado;
@@ -150,6 +152,19 @@ export class RepositorioInventario {
     }
     productos[idx].cantidadStock = cant;
     return this._writeAll(productos);
+  }
+
+  eliminarProductoBD(idProducto) {
+    const targetId = Number(idProducto);
+    if (!Number.isFinite(targetId) || targetId <= 0) {
+      return false;
+    }
+    const productos = this._readAll();
+    const filtrados = productos.filter((p) => Number(p.idProducto) !== targetId);
+    if (filtrados.length === productos.length) {
+      return false;
+    }
+    return this._writeAll(filtrados);
   }
 
   obtenerProductos(filtro = '') {
