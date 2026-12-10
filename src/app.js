@@ -75,11 +75,36 @@ function updateRnfIndicators(latenciaMs = null) {
   }
 }
 
-function setFeedback(elementId, mensaje, esError = false) {
+function setFeedback(elementId, mensaje, esError = false, inputErrorId = null) {
   const el = getElement(elementId);
-  if (!el) return;
-  el.textContent = mensaje;
-  el.className = esError ? 'feedback feedback-error' : 'feedback feedback-ok';
+  if (el) {
+    el.textContent = mensaje;
+    el.className = esError ? 'feedback feedback-error is-error' : 'feedback feedback-ok is-ok';
+    el.setAttribute('aria-invalid', esError ? 'true' : 'false');
+  }
+
+  if (inputErrorId) {
+    const inputEl = getElement(inputErrorId);
+    if (inputEl) {
+      inputEl.classList.toggle('input-error', Boolean(esError));
+      inputEl.setAttribute('aria-invalid', esError ? 'true' : 'false');
+    }
+  }
+}
+
+function clearFieldError(inputId, feedbackId = null) {
+  const inputEl = getElement(inputId);
+  if (inputEl) {
+    inputEl.classList.remove('input-error');
+    inputEl.removeAttribute('aria-invalid');
+  }
+  if (feedbackId) {
+    const fb = getElement(feedbackId);
+    if (fb && fb.classList.contains('feedback-error')) {
+      fb.textContent = '';
+      fb.className = 'feedback';
+    }
+  }
 }
 
 function saveDraftState() {
@@ -156,7 +181,6 @@ function renderAll() {
     alertasBadge.textContent = `RF4 · ${alertas.length} activas`;
   }
 
-  // Renderizar selector de producto para movimiento de stock
   const selectMov = getElement('mov-producto');
   if (selectMov) {
     let draftProducto = '';
@@ -179,12 +203,13 @@ function renderAll() {
       opt.textContent = `${p.codigo} · ${p.nombre} (Stock: ${p.cantidadStock} / Mín: ${p.stockMinimo})`;
       selectMov.appendChild(opt);
     }
-    if (prevSelected) {
+    if (prevSelected && todosProductos.some((p) => String(p.idProducto) === String(prevSelected))) {
       selectMov.value = prevSelected;
+    } else {
+      selectMov.value = '';
     }
   }
 
-  // Renderizar tabla de existencias
   const tbody = getElement('tabla-existencias-body');
   if (tbody) {
     if (productos.length === 0) {
@@ -218,15 +243,27 @@ function renderAll() {
                 <button
                   type="button"
                   class="btn btn-small btn-secondary"
+                  data-action="delta"
                   data-id="${p.idProducto}"
                   data-delta="1"
+                  title="Sumar 1 unidad"
                 >+1</button>
                 <button
                   type="button"
                   class="btn btn-small btn-secondary"
+                  data-action="delta"
                   data-id="${p.idProducto}"
                   data-delta="-1"
+                  title="Restar 1 unidad"
                 >-1</button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-danger"
+                  data-action="delete"
+                  data-id="${p.idProducto}"
+                  data-label="${p.codigo} · ${p.nombre}"
+                  title="Eliminar producto"
+                >Eliminar</button>
               </td>
             </tr>
           `;
@@ -235,7 +272,6 @@ function renderAll() {
     }
   }
 
-  // Renderizar alertas activas
   const alertsContainer = getElement('alertas-container');
   if (alertsContainer) {
     if (alertas.length === 0) {
@@ -267,7 +303,7 @@ function bindEvents() {
     });
   }
 
-  const trackedInputs = [
+  const trackedIds = [
     'reg-codigo',
     'reg-nombre',
     'reg-stock',
@@ -278,7 +314,7 @@ function bindEvents() {
     'buscador-productos'
   ];
 
-  for (const id of trackedInputs) {
+  for (const id of trackedIds) {
     const el = getElement(id);
     if (!el) continue;
     el.addEventListener('input', () => {
@@ -286,11 +322,17 @@ function bindEvents() {
       if (id === 'buscador-productos') {
         renderAll();
       }
+      if (id === 'mov-cantidad') {
+        clearFieldError('mov-cantidad', 'feedback-rf2');
+      }
     });
     el.addEventListener('change', () => {
       saveDraftState();
       if (id === 'buscador-productos') {
         renderAll();
+      }
+      if (id === 'mov-producto') {
+        clearFieldError('mov-cantidad', 'feedback-rf2');
       }
     });
   }
@@ -307,12 +349,12 @@ function bindEvents() {
     });
   }
 
-  const formRegistro = getElement('form-registrar');
-  if (formRegistro) {
-    formRegistro.addEventListener('submit', (e) => {
+  const formRegistrar = getElement('form-registrar');
+  if (formRegistrar) {
+    formRegistrar.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!sesionActiva) {
-        setFeedback('feedback-rf1', 'Inicie sesión para registrar productos.', true);
+        setFeedback('feedback-rf1', 'Error: Inicie sesión para registrar productos.', true);
         return;
       }
 
@@ -327,7 +369,7 @@ function bindEvents() {
       updateRnfIndicators(dt);
 
       if (!res.ok) {
-        setFeedback('feedback-rf1', res.mensaje, true);
+        setFeedback('feedback-rf1', `Error: ${res.mensaje}`, true);
         return;
       }
 
@@ -346,7 +388,7 @@ function bindEvents() {
     formMovimiento.addEventListener('submit', (e) => {
       e.preventDefault();
       if (!sesionActiva) {
-        setFeedback('feedback-rf2', 'Inicie sesión para actualizar el stock.', true);
+        setFeedback('feedback-rf2', 'Error: Inicie sesión para actualizar el stock.', true);
         return;
       }
 
@@ -355,11 +397,11 @@ function bindEvents() {
       const cantidad = Number(getElement('mov-cantidad')?.value);
 
       if (!idProducto) {
-        setFeedback('feedback-rf2', 'Seleccione un producto válido.', true);
+        setFeedback('feedback-rf2', 'Error: Seleccione un producto válido.', true, 'mov-producto');
         return;
       }
       if (!Number.isFinite(cantidad) || cantidad <= 0) {
-        setFeedback('feedback-rf2', 'Ingrese una cantidad mayor a 0.', true);
+        setFeedback('feedback-rf2', 'Error: Ingrese una cantidad mayor a 0.', true, 'mov-cantidad');
         return;
       }
 
@@ -370,10 +412,16 @@ function bindEvents() {
       updateRnfIndicators(dt);
 
       if (!res.ok) {
-        setFeedback('feedback-rf2', res.mensaje, true);
+        setFeedback(
+          'feedback-rf2',
+          `Error: ${res.mensaje} (${dt.toFixed(2)} ms)`,
+          true,
+          'mov-cantidad'
+        );
         return;
       }
 
+      clearFieldError('mov-cantidad');
       if (getElement('mov-cantidad')) getElement('mov-cantidad').value = '1';
       saveDraftState();
       renderAll();
@@ -384,14 +432,47 @@ function bindEvents() {
   const tbody = getElement('tabla-existencias-body');
   if (tbody) {
     tbody.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-id][data-delta]');
+      const btn = e.target.closest('button[data-action][data-id]');
       if (!btn) return;
+
       if (!sesionActiva) {
-        setFeedback('feedback-rf2', 'Inicie sesión para realizar ajustes rápidos.', true);
+        setFeedback('feedback-rf2', 'Error: Inicie sesión para modificar el inventario.', true);
         return;
       }
 
+      const action = btn.getAttribute('data-action');
       const idProducto = Number(btn.getAttribute('data-id'));
+
+      if (action === 'delete') {
+        const label = btn.getAttribute('data-label') || `ID ${idProducto}`;
+        const confirmado =
+          typeof window !== 'undefined' && typeof window.confirm === 'function'
+            ? window.confirm(`¿Eliminar el producto "${label}" del inventario?`)
+            : true;
+
+        if (!confirmado) {
+          return;
+        }
+
+        const t0 = performance.now();
+        const res = controller.eliminarProducto(idProducto);
+        const dt = performance.now() - t0;
+        updateRnfIndicators(dt);
+
+        if (!res.ok) {
+          setFeedback('feedback-rf2', `Error: ${res.mensaje} (${dt.toFixed(2)} ms)`, true);
+          return;
+        }
+
+        if (getElement('mov-producto')?.value === String(idProducto)) {
+          getElement('mov-producto').value = '';
+        }
+        saveDraftState();
+        renderAll();
+        setFeedback('feedback-rf2', `${res.mensaje} (${dt.toFixed(2)} ms)`, false);
+        return;
+      }
+
       const delta = Number(btn.getAttribute('data-delta'));
       const t0 = performance.now();
       const res = controller.actualizarStock(idProducto, delta);
@@ -399,8 +480,14 @@ function bindEvents() {
       updateRnfIndicators(dt);
 
       if (!res.ok) {
-        setFeedback('feedback-rf2', res.mensaje, true);
+        setFeedback(
+          'feedback-rf2',
+          `Error: ${res.mensaje} (${dt.toFixed(2)} ms)`,
+          true,
+          'mov-cantidad'
+        );
       } else {
+        clearFieldError('mov-cantidad');
         setFeedback('feedback-rf2', `${res.mensaje} (${dt.toFixed(2)} ms)`, false);
       }
       renderAll();
