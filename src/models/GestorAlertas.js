@@ -39,14 +39,13 @@ export class GestorAlertas {
   }
 
   _hydrateAlert(data) {
-    const alerta = new AlertaStock(
+    return new AlertaStock(
       Number(data.idAlerta) || 1,
       Number(data.idProducto),
       String(data.mensaje ?? ''),
       String(data.nivelSeveridad ?? 'ADVERTENCIA'),
       Boolean(data.resuelta)
     );
-    return alerta;
   }
 
   _saveAlerts() {
@@ -131,6 +130,17 @@ export class GestorAlertas {
       }
     }
     if (changed) {
+      this._saveAlerts();
+    }
+  }
+
+  eliminarAlertasDeProducto(idProducto) {
+    const targetId = Number(idProducto);
+    const prevLen = this.alertasActivas.length;
+    this.alertasActivas = this.alertasActivas.filter(
+      (a) => Number(a.idProducto) !== targetId
+    );
+    if (this.alertasActivas.length !== prevLen) {
       this._saveAlerts();
     }
   }
