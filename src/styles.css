@@ -419,6 +419,30 @@ body {
   color: #991b1b;
 }
 
+.alert-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  color: #1e293b;
+}
+
+.alert-badge,
+.alert-text {
+  color: inherit;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.actions-col {
+  white-space: nowrap;
+}
 
 @media (max-width: 760px) {
   .main-grid {
