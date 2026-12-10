@@ -461,10 +461,14 @@ function bindEvents() {
 
       if (action === 'delete') {
         const label = btn.getAttribute('data-label') || `ID ${idProducto}`;
-        const confirmado =
-          typeof window !== 'undefined' && typeof window.confirm === 'function'
-            ? window.confirm(`¿Eliminar el producto "${label}" del inventario?`)
-            : true;
+        let confirmado = true;
+        try {
+          if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+            confirmado = window.confirm(`¿Eliminar el producto "${label}" del inventario?`);
+          }
+        } catch {
+          confirmado = true;
+        }
 
         if (!confirmado) {
           return;
