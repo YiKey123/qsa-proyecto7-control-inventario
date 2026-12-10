@@ -1,153 +1,184 @@
 import { Producto } from './Producto.js';
-import { RepositorioInventario } from './RepositorioInventario.js';
 import { MovimientoStock } from './MovimientoStock.js';
-import { GestorAlertas } from './GestorAlertas.js';
 
-/**
- * CL-03: Controlador principal de inventario que coordina RF1-RF4 y mide tiempos (RNF2).
- */
+const MOVEMENTS_STORAGE_KEY = 'qsa_p7_inventario_movimientos_v1';
+
 export class InventarioController {
-  /**
-   * @param {RepositorioInventario} [repositorio]
-   * @param {GestorAlertas} [gestorAlertas]
-   */
-  constructor(
-    repositorio = new RepositorioInventario(),
-    gestorAlertas = new GestorAlertas()
-  ) {
+  constructor(repositorio, gestorAlertas, initialMovements = null) {
     this.repositorio = repositorio;
     this.gestorAlertas = gestorAlertas;
-
-    this.repositorio.obtenerProductos().forEach((producto) => {
-      this.gestorAlertas.verificarStockMinimo(producto);
-    });
+    this._memoryMovements = Array.isArray(initialMovements) ? [...initialMovements] : null;
+    this.movimientos = this._loadMovements();
   }
 
-  /**
-   * Registra un nuevo producto en el inventario (RF1) y evalúa alerta inicial (RF4).
-   * @param {Object} datos
-   * @param {string} [datos.idProducto]
-   * @param {string} datos.codigo
-   * @param {string} datos.nombre
-   * @param {number} [datos.cantidadStock]
-   * @param {number} [datos.stockInicial]
-   * @param {number} datos.stockMinimo
-   * @returns {{exito: boolean, producto?: Producto, alertaActiva?: boolean, mensaje: string, tiempoMs: number}}
-   */
-  registrarProducto(datos = {}) {
-    const inicio = performance.now();
-    const stock = datos.cantidadStock !== undefined ? datos.cantidadStock : datos.stockInicial;
+  _hasBrowserStorage() {
+    return (
+      this._memoryMovements === null &&
+      typeof globalThis !== 'undefined' &&
+      typeof globalThis.localStorage !== 'undefined'
+    );
+  }
 
-    const producto = new Producto({
-      idProducto: datos.idProducto,
-      codigo: datos.codigo,
-      nombre: datos.nombre,
-      cantidadStock: stock,
-      stockMinimo: datos.stockMinimo
-    });
+  _loadMovements() {
+    if (this._memoryMovements !== null) {
+      return [...this._memoryMovements];
+    }
+    if (!this._hasBrowserStorage()) {
+      return [];
+    }
+    try {
+      const raw = globalThis.localStorage.getItem(MOVEMENTS_STORAGE_KEY);
+      if (!raw) {
+        return [];
+      }
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _saveMovements() {
+    if (this._memoryMovements !== null) {
+      this._memoryMovements = [...this.movimientos];
+      return;
+    }
+    if (!this._hasBrowserStorage()) {
+      return;
+    }
+    try {
+      globalThis.localStorage.setItem(MOVEMENTS_STORAGE_KEY, JSON.stringify(this.movimientos));
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }
+
+  registrarProducto(datos) {
+    if (!datos || typeof datos !== 'object') {
+      return { ok: false, mensaje: 'Datos de producto inválidos' };
+    }
+
+    const cantidadInicial = Number(datos.cantidadStock ?? datos.cantidadInicial ?? 0);
+    const stockMinimo = Number(datos.stockMinimo ?? 0);
+
+    const producto = new Producto(
+      datos.idProducto ?? 0,
+      String(datos.codigo ?? '').trim(),
+      String(datos.nombre ?? '').trim(),
+      cantidadInicial,
+      stockMinimo
+    );
 
     if (!producto.validarDatos()) {
       return {
-        exito: false,
-        mensaje: 'Datos inválidos: verifique código, nombre, stock inicial (>= 0) y stock mínimo (>= 0).',
-        tiempoMs: Number((performance.now() - inicio).toFixed(2))
+        ok: false,
+        mensaje: 'Código, nombre o cantidades inválidas (no se permiten valores negativos)'
       };
     }
 
-    const resultadoGuardado = this.repositorio.guardarProducto(producto);
-    if (!resultadoGuardado.exito) {
+    const guardado = this.repositorio.guardarProducto(producto);
+    if (!guardado) {
       return {
-        exito: false,
-        mensaje: resultadoGuardado.mensaje || 'No se pudo guardar el producto.',
-        tiempoMs: Number((performance.now() - inicio).toFixed(2))
+        ok: false,
+        mensaje: 'No se pudo guardar el producto (código duplicado o error de almacenamiento)'
       };
     }
 
-    const alertaActiva = this.gestorAlertas.verificarStockMinimo(producto);
-
+    const alertaActivada = this.gestorAlertas.verificarStockMinimo(producto);
     return {
-      exito: true,
+      ok: true,
+      mensaje: alertaActivada
+        ? 'Producto registrado con alerta de stock mínimo'
+        : 'Producto registrado correctamente',
       producto,
-      alertaActiva,
-      mensaje: alertaActiva
-        ? 'Producto registrado con alerta de stock mínimo activa.'
-        : 'Producto registrado correctamente.',
-      tiempoMs: Number((performance.now() - inicio).toFixed(2))
+      alertaActivada
     };
   }
 
-  /**
-   * Actualiza el stock de un producto con entradas (delta > 0) o salidas (delta < 0) (RF2).
-   * Complejidad Ciclomática de McCabe V(G) = 4 (exactamente 3 estructuras if).
-   * @param {string} idProducto
-   * @param {number} delta
-   * @returns {{exito: boolean, producto?: Producto, movimiento?: Object, alertaActiva?: boolean, mensaje: string, tiempoMs: number}}
-   */
   actualizarStock(idProducto, delta) {
-    const inicio = performance.now();
-    const producto = this.repositorio
-      .obtenerProductos()
-      .find((item) => item.idProducto === idProducto);
+    const variacion = Number(delta);
+    const producto = this.repositorio.buscarPorId(idProducto);
 
-    if (!producto || typeof delta !== 'number' || !Number.isFinite(delta) || delta === 0) {
+    if (!producto || !Number.isFinite(variacion) || variacion === 0) {
       return {
-        exito: false,
-        mensaje: 'Error de validación: producto no encontrado o movimiento igual a cero.',
-        tiempoMs: Number((performance.now() - inicio).toFixed(2))
+        ok: false,
+        mensaje: 'Producto inválido o variación nula'
       };
     }
 
-    const movimiento = MovimientoStock.desdeDelta(delta);
-    const nuevoStock = movimiento.calcularNuevoStock(producto.cantidadStock);
+    const nuevoStock = Number(producto.cantidadStock) + variacion;
 
     if (nuevoStock < 0) {
       return {
-        exito: false,
-        mensaje: 'Stock insuficiente: la operación produciría un stock negativo.',
-        tiempoMs: Number((performance.now() - inicio).toFixed(2))
+        ok: false,
+        mensaje: 'Stock insuficiente para realizar el egreso'
       };
     }
 
-    const productoActualizado = this.repositorio.actualizarExistenciaBD(idProducto, nuevoStock);
-    const registroMovimiento = movimiento.registrarMovimiento();
-
-    if (nuevoStock <= productoActualizado.stockMinimo) {
-      this.gestorAlertas.verificarStockMinimo(productoActualizado);
+    const actualizado = this.repositorio.actualizarExistenciaBD(producto.idProducto, nuevoStock);
+    if (!actualizado) {
       return {
-        exito: true,
-        producto: productoActualizado,
-        movimiento: registroMovimiento,
-        alertaActiva: true,
-        mensaje: 'Stock actualizado. Alerta de stock mínimo activa.',
-        tiempoMs: Number((performance.now() - inicio).toFixed(2))
-      };
-    } else {
-      this.gestorAlertas.verificarStockMinimo(productoActualizado);
-      return {
-        exito: true,
-        producto: productoActualizado,
-        movimiento: registroMovimiento,
-        alertaActiva: false,
-        mensaje: 'Stock actualizado correctamente.',
-        tiempoMs: Number((performance.now() - inicio).toFixed(2))
+        ok: false,
+        mensaje: 'Error al persistir la actualización de stock'
       };
     }
-  }
 
-  /**
-   * Consulta el listado general de existencias o filtrado por código/nombre (RF3).
-   * @param {string} [filtro]
-   * @returns {{exito: boolean, productos: Producto[], total: number, tiempoMs: number}}
-   */
-  consultarExistencias(filtro = '') {
-    const inicio = performance.now();
-    const productos = this.repositorio.obtenerProductos(filtro);
+    const tipoMovimiento = variacion > 0 ? 'ENTRADA' : 'SALIDA';
+    const movimiento = new MovimientoStock(
+      this.movimientos.length + 1,
+      producto.idProducto,
+      tipoMovimiento,
+      Math.abs(variacion),
+      new Date().toISOString()
+    );
+    this.movimientos.push({
+      idMovimiento: movimiento.idMovimiento,
+      idProducto: movimiento.idProducto,
+      codigoProducto: producto.codigo,
+      nombreProducto: producto.nombre,
+      tipoMovimiento: movimiento.tipoMovimiento,
+      cantidad: movimiento.cantidad,
+      stockResultante: nuevoStock,
+      fechaHora: movimiento.fechaHora
+    });
+    this._saveMovements();
+
+    const productoActualizado = new Producto(
+      producto.idProducto,
+      producto.codigo,
+      producto.nombre,
+      nuevoStock,
+      producto.stockMinimo
+    );
+
+    const alertaDisparada = this.gestorAlertas.verificarStockMinimo(productoActualizado);
+    const alertas = this.gestorAlertas.listarAlertas();
+    const alertaActiva = alertaDisparada
+      ? alertas.find((a) => Number(a.idProducto) === Number(producto.idProducto)) ?? null
+      : null;
+
+    if (alertaDisparada) {
+      return {
+        ok: true,
+        mensaje: 'Stock actualizado con alerta de mínimo',
+        alerta: alertaActiva,
+        producto: productoActualizado
+      };
+    }
+
     return {
-      exito: true,
-      productos,
-      total: productos.length,
-      tiempoMs: Number((performance.now() - inicio).toFixed(2))
+      ok: true,
+      mensaje: 'Stock actualizado correctamente',
+      alerta: null,
+      producto: productoActualizado
     };
   }
-}
 
+  consultarExistencias(filtro = '') {
+    return this.repositorio.obtenerProductos(filtro);
+  }
+
+  obtenerMovimientos() {
+    return [...this.movimientos];
+  }
+}
