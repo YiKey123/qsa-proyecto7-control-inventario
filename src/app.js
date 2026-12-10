@@ -3,35 +3,97 @@ import { GestorAlertas } from './models/GestorAlertas.js';
 import { InventarioController } from './models/InventarioController.js';
 
 const DRAFT_STORAGE_KEY = 'qsa_p7_inventario_draft_v1';
+const SESSION_STORAGE_KEY = 'qsa_p7_inventario_sesion_v1';
 
 const repositorio = new RepositorioInventario();
 const gestorAlertas = new GestorAlertas();
 const controller = new InventarioController(repositorio, gestorAlertas);
 
+let sesionActiva = loadSessionState();
+
 function getElement(id) {
   return document.getElementById(id);
 }
 
-function setStatus(mensaje, esError = false, latenciaMs = null) {
-  const estadoEl = getElement('estado-operacion');
-  if (!estadoEl) return;
-  const tiempoTexto =
-    typeof latenciaMs === 'number' ? ` (${latenciaMs.toFixed(1)} ms)` : '';
-  estadoEl.textContent = `${mensaje}${tiempoTexto}`;
-  estadoEl.className = esError ? 'status status-error' : 'status status-ok';
+function loadSessionState() {
+  if (typeof localStorage === 'undefined') return true;
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (raw === null) return true;
+    return JSON.parse(raw) !== false;
+  } catch {
+    return true;
+  }
+}
+
+function saveSessionState(activa) {
+  sesionActiva = Boolean(activa);
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sesionActiva));
+  } catch {
+    // Ignorar errores de almacenamiento
+  }
+}
+
+function renderSessionUI() {
+  const dot = getElement('session-status-dot');
+  const roleEl = getElement('user-role');
+  const btnToggle = getElement('btn-session-toggle');
+
+  if (dot) {
+    dot.className = sesionActiva ? 'status-dot active' : 'status-dot inactive';
+  }
+  if (roleEl) {
+    roleEl.textContent = sesionActiva
+      ? 'Rol: Encargado de Inventario · Sesión activa'
+      : 'Rol: Encargado de Inventario · Sesión cerrada';
+  }
+  if (btnToggle) {
+    btnToggle.textContent = sesionActiva ? 'Cerrar sesión' : 'Iniciar sesión';
+  }
+}
+
+function updateRnfIndicators(latenciaMs = null) {
+  const rnf1 = getElement('rnf1-indicator');
+  const rnf2 = getElement('rnf2-indicator');
+
+  if (rnf1) {
+    if (repositorio.conexionActiva) {
+      rnf1.textContent = 'localStorage activo · Integridad JSON verificada';
+      rnf1.className = 'rnf-value ok';
+    } else {
+      rnf1.textContent = 'Modo respaldo en memoria · Revisar almacenamiento';
+      rnf1.className = 'rnf-value warn';
+    }
+  }
+
+  if (rnf2 && typeof latenciaMs === 'number' && Number.isFinite(latenciaMs)) {
+    const dentroLimite = latenciaMs < 3000;
+    rnf2.textContent = `${latenciaMs.toFixed(2)} ms (< 3000 ms)`;
+    rnf2.className = dentroLimite ? 'rnf-value ok' : 'rnf-value warn';
+  }
+}
+
+function setFeedback(elementId, mensaje, esError = false) {
+  const el = getElement(elementId);
+  if (!el) return;
+  el.textContent = mensaje;
+  el.className = esError ? 'feedback feedback-error' : 'feedback feedback-ok';
 }
 
 function saveDraftState() {
   if (typeof localStorage === 'undefined') return;
   try {
     const draft = {
-      prodCodigo: getElement('prod-codigo')?.value ?? '',
-      prodNombre: getElement('prod-nombre')?.value ?? '',
-      prodStock: getElement('prod-stock')?.value ?? '',
-      prodMinimo: getElement('prod-minimo')?.value ?? '',
-      movProductoId: getElement('mov-producto')?.value ?? '',
-      movDelta: getElement('mov-delta')?.value ?? '',
-      filtroTexto: getElement('filtro-busqueda')?.value ?? ''
+      regCodigo: getElement('reg-codigo')?.value ?? '',
+      regNombre: getElement('reg-nombre')?.value ?? '',
+      regStock: getElement('reg-stock')?.value ?? '0',
+      regMinimo: getElement('reg-minimo')?.value ?? '5',
+      movProducto: getElement('mov-producto')?.value ?? '',
+      movTipo: getElement('mov-tipo')?.value ?? 'INGRESO',
+      movCantidad: getElement('mov-cantidad')?.value ?? '1',
+      buscador: getElement('buscador-productos')?.value ?? ''
     };
     localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
   } catch {
@@ -47,26 +109,29 @@ function restoreDraftState() {
     const draft = JSON.parse(raw);
     if (!draft || typeof draft !== 'object') return;
 
-    if (getElement('prod-codigo') && typeof draft.prodCodigo === 'string') {
-      getElement('prod-codigo').value = draft.prodCodigo;
+    if (getElement('reg-codigo') && typeof draft.regCodigo === 'string') {
+      getElement('reg-codigo').value = draft.regCodigo;
     }
-    if (getElement('prod-nombre') && typeof draft.prodNombre === 'string') {
-      getElement('prod-nombre').value = draft.prodNombre;
+    if (getElement('reg-nombre') && typeof draft.regNombre === 'string') {
+      getElement('reg-nombre').value = draft.regNombre;
     }
-    if (getElement('prod-stock') && typeof draft.prodStock === 'string') {
-      getElement('prod-stock').value = draft.prodStock;
+    if (getElement('reg-stock') && typeof draft.regStock === 'string') {
+      getElement('reg-stock').value = draft.regStock;
     }
-    if (getElement('prod-minimo') && typeof draft.prodMinimo === 'string') {
-      getElement('prod-minimo').value = draft.prodMinimo;
+    if (getElement('reg-minimo') && typeof draft.regMinimo === 'string') {
+      getElement('reg-minimo').value = draft.regMinimo;
     }
-    if (getElement('filtro-busqueda') && typeof draft.filtroTexto === 'string') {
-      getElement('filtro-busqueda').value = draft.filtroTexto;
+    if (getElement('mov-tipo') && typeof draft.movTipo === 'string') {
+      getElement('mov-tipo').value = draft.movTipo;
     }
-    if (getElement('mov-delta') && typeof draft.movDelta === 'string') {
-      getElement('mov-delta').value = draft.movDelta;
+    if (getElement('mov-cantidad') && typeof draft.movCantidad === 'string') {
+      getElement('mov-cantidad').value = draft.movCantidad;
     }
-    if (getElement('mov-producto') && typeof draft.movProductoId === 'string' && draft.movProductoId) {
-      getElement('mov-producto').value = draft.movProductoId;
+    if (getElement('buscador-productos') && typeof draft.buscador === 'string') {
+      getElement('buscador-productos').value = draft.buscador;
+    }
+    if (getElement('mov-producto') && typeof draft.movProducto === 'string' && draft.movProducto) {
+      getElement('mov-producto').value = draft.movProducto;
     }
   } catch {
     // Ignorar errores de parseo
@@ -74,20 +139,44 @@ function restoreDraftState() {
 }
 
 function renderAll() {
-  const filtro = getElement('filtro-busqueda')?.value ?? '';
-  const productos = controller.consultarExistencias(filtro);
+  renderSessionUI();
+
+  const filtro = getElement('buscador-productos')?.value ?? '';
   const todosProductos = controller.consultarExistencias('');
+  const productos = controller.consultarExistencias(filtro);
   const alertas = gestorAlertas.listarAlertas();
+
+  const totalBadge = getElement('total-productos');
+  if (totalBadge) {
+    totalBadge.textContent = `RF3 · ${productos.length} de ${todosProductos.length} productos`;
+  }
+
+  const alertasBadge = getElement('alertas-count');
+  if (alertasBadge) {
+    alertasBadge.textContent = `RF4 · ${alertas.length} activas`;
+  }
 
   // Renderizar selector de producto para movimiento de stock
   const selectMov = getElement('mov-producto');
   if (selectMov) {
-    const prevSelected = selectMov.value;
-    selectMov.innerHTML = '<option value="">-- Seleccionar producto --</option>';
+    let draftProducto = '';
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const rawDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (rawDraft) {
+          draftProducto = JSON.parse(rawDraft)?.movProducto ?? '';
+        }
+      } catch {
+        draftProducto = '';
+      }
+    }
+    const prevSelected = selectMov.value || draftProducto;
+
+    selectMov.innerHTML = '<option value="">Seleccione un producto...</option>';
     for (const p of todosProductos) {
       const opt = document.createElement('option');
       opt.value = String(p.idProducto);
-      opt.textContent = `${p.codigo} - ${p.nombre} (Stock: ${p.cantidadStock} / Mín: ${p.stockMinimo})`;
+      opt.textContent = `${p.codigo} · ${p.nombre} (Stock: ${p.cantidadStock} / Mín: ${p.stockMinimo})`;
       selectMov.appendChild(opt);
     }
     if (prevSelected) {
@@ -98,56 +187,95 @@ function renderAll() {
   // Renderizar tabla de existencias
   const tbody = getElement('tabla-existencias-body');
   if (tbody) {
-    tbody.innerHTML = '';
     if (productos.length === 0) {
-      const tr = document.createElement('tr');
-      tr.innerHTML = '<td colspan="6">No hay productos registrados o que coincidan con el filtro.</td>';
-      tbody.appendChild(tr);
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="empty-state">
+            ${
+              todosProductos.length === 0
+                ? 'No hay productos registrados todavía.'
+                : 'No hay productos registrados o que coincidan con el filtro.'
+            }
+          </td>
+        </tr>
+      `;
     } else {
-      for (const p of productos) {
-        const bajoMinimo = Number(p.cantidadStock) <= Number(p.stockMinimo);
-        const tr = document.createElement('tr');
-        tr.className = bajoMinimo ? 'row-alert' : '';
-        tr.innerHTML = `
-          <td>${p.idProducto}</td>
-          <td>${p.codigo}</td>
-          <td>${p.nombre}</td>
-          <td>${p.cantidadStock}</td>
-          <td>${p.stockMinimo}</td>
-          <td>${bajoMinimo ? 'BAJO MÍNIMO' : 'NORMAL'}</td>
-        `;
-        tbody.appendChild(tr);
-      }
+      tbody.innerHTML = productos
+        .map((p) => {
+          const bajoMinimo = Number(p.cantidadStock) <= Number(p.stockMinimo);
+          return `
+            <tr class="${bajoMinimo ? 'row-alert row-low-stock' : ''}">
+              <td>${p.codigo}</td>
+              <td>${p.nombre}</td>
+              <td class="num">${p.cantidadStock}</td>
+              <td class="num">${p.stockMinimo}</td>
+              <td>
+                <span class="status-pill ${bajoMinimo ? 'pill-alert' : 'pill-ok'}">
+                  ${bajoMinimo ? 'BAJO MÍNIMO' : 'NORMAL'}
+                </span>
+              </td>
+              <td class="actions-col">
+                <button
+                  type="button"
+                  class="btn btn-small btn-secondary"
+                  data-id="${p.idProducto}"
+                  data-delta="1"
+                >+1</button>
+                <button
+                  type="button"
+                  class="btn btn-small btn-secondary"
+                  data-id="${p.idProducto}"
+                  data-delta="-1"
+                >-1</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
     }
   }
 
   // Renderizar alertas activas
-  const listaAlertas = getElement('lista-alertas');
-  if (listaAlertas) {
-    listaAlertas.innerHTML = '';
+  const alertsContainer = getElement('alertas-container');
+  if (alertsContainer) {
     if (alertas.length === 0) {
-      const li = document.createElement('li');
-      li.textContent = 'Sin alertas activas de stock mínimo.';
-      listaAlertas.appendChild(li);
+      alertsContainer.innerHTML = '<p class="empty-state">Sin alertas activas de stock mínimo.</p>';
     } else {
-      for (const a of alertas) {
-        const li = document.createElement('li');
-        li.textContent = `[${a.nivelSeveridad}] ${a.mensaje}`;
-        listaAlertas.appendChild(li);
-      }
+      alertsContainer.innerHTML = alertas
+        .map(
+          (a) => `
+          <div class="alert-item alert-${String(a.nivelSeveridad).toLowerCase()}">
+            <strong>[${a.nivelSeveridad}]</strong> ${a.mensaje}
+          </div>
+        `
+        )
+        .join('');
     }
   }
+
+  updateRnfIndicators();
 }
 
 function bindEvents() {
+  const btnSession = getElement('btn-session-toggle');
+  if (btnSession) {
+    btnSession.addEventListener('click', () => {
+      const t0 = performance.now();
+      saveSessionState(!sesionActiva);
+      renderSessionUI();
+      updateRnfIndicators(performance.now() - t0);
+    });
+  }
+
   const trackedInputs = [
-    'prod-codigo',
-    'prod-nombre',
-    'prod-stock',
-    'prod-minimo',
+    'reg-codigo',
+    'reg-nombre',
+    'reg-stock',
+    'reg-minimo',
     'mov-producto',
-    'mov-delta',
-    'filtro-busqueda'
+    'mov-tipo',
+    'mov-cantidad',
+    'buscador-productos'
   ];
 
   for (const id of trackedInputs) {
@@ -155,60 +283,127 @@ function bindEvents() {
     if (!el) continue;
     el.addEventListener('input', () => {
       saveDraftState();
-      if (id === 'filtro-busqueda') {
+      if (id === 'buscador-productos') {
         renderAll();
       }
     });
-    el.addEventListener('change', saveDraftState);
-  }
-
-  const formRegistro = getElement('form-registro-producto');
-  if (formRegistro) {
-    formRegistro.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const t0 = performance.now();
-      const res = controller.registrarProducto({
-        codigo: getElement('prod-codigo')?.value ?? '',
-        nombre: getElement('prod-nombre')?.value ?? '',
-        cantidadStock: Number(getElement('prod-stock')?.value),
-        stockMinimo: Number(getElement('prod-minimo')?.value)
-      });
-      const dt = performance.now() - t0;
-
-      if (!res.ok) {
-        setStatus(res.mensaje, true, dt);
-        return;
-      }
-
-      if (getElement('prod-codigo')) getElement('prod-codigo').value = '';
-      if (getElement('prod-nombre')) getElement('prod-nombre').value = '';
-      if (getElement('prod-stock')) getElement('prod-stock').value = '';
-      if (getElement('prod-minimo')) getElement('prod-minimo').value = '';
+    el.addEventListener('change', () => {
       saveDraftState();
-      renderAll();
-      setStatus(res.mensaje, false, dt);
+      if (id === 'buscador-productos') {
+        renderAll();
+      }
     });
   }
 
-  const formMovimiento = getElement('form-actualizar-stock');
-  if (formMovimiento) {
-    formMovimiento.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const t0 = performance.now();
-      const idProducto = Number(getElement('mov-producto')?.value);
-      const delta = Number(getElement('mov-delta')?.value);
-      const res = controller.actualizarStock(idProducto, delta);
-      const dt = performance.now() - t0;
+  const btnLimpiar = getElement('btn-limpiar-busqueda');
+  if (btnLimpiar) {
+    btnLimpiar.addEventListener('click', () => {
+      const buscador = getElement('buscador-productos');
+      if (buscador) {
+        buscador.value = '';
+      }
+      saveDraftState();
+      renderAll();
+    });
+  }
 
-      if (!res.ok) {
-        setStatus(res.mensaje, true, dt);
+  const formRegistro = getElement('form-registrar');
+  if (formRegistro) {
+    formRegistro.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!sesionActiva) {
+        setFeedback('feedback-rf1', 'Inicie sesión para registrar productos.', true);
         return;
       }
 
-      if (getElement('mov-delta')) getElement('mov-delta').value = '';
+      const t0 = performance.now();
+      const res = controller.registrarProducto({
+        codigo: getElement('reg-codigo')?.value ?? '',
+        nombre: getElement('reg-nombre')?.value ?? '',
+        cantidadStock: Number(getElement('reg-stock')?.value),
+        stockMinimo: Number(getElement('reg-minimo')?.value)
+      });
+      const dt = performance.now() - t0;
+      updateRnfIndicators(dt);
+
+      if (!res.ok) {
+        setFeedback('feedback-rf1', res.mensaje, true);
+        return;
+      }
+
+      if (getElement('reg-codigo')) getElement('reg-codigo').value = '';
+      if (getElement('reg-nombre')) getElement('reg-nombre').value = '';
+      if (getElement('reg-stock')) getElement('reg-stock').value = '0';
+      if (getElement('reg-minimo')) getElement('reg-minimo').value = '5';
       saveDraftState();
       renderAll();
-      setStatus(res.mensaje, false, dt);
+      setFeedback('feedback-rf1', `${res.mensaje} (${dt.toFixed(2)} ms)`, false);
+    });
+  }
+
+  const formMovimiento = getElement('form-movimiento');
+  if (formMovimiento) {
+    formMovimiento.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!sesionActiva) {
+        setFeedback('feedback-rf2', 'Inicie sesión para actualizar el stock.', true);
+        return;
+      }
+
+      const idProducto = Number(getElement('mov-producto')?.value);
+      const tipo = getElement('mov-tipo')?.value ?? 'INGRESO';
+      const cantidad = Number(getElement('mov-cantidad')?.value);
+
+      if (!idProducto) {
+        setFeedback('feedback-rf2', 'Seleccione un producto válido.', true);
+        return;
+      }
+      if (!Number.isFinite(cantidad) || cantidad <= 0) {
+        setFeedback('feedback-rf2', 'Ingrese una cantidad mayor a 0.', true);
+        return;
+      }
+
+      const delta = tipo === 'EGRESO' ? -Math.abs(cantidad) : Math.abs(cantidad);
+      const t0 = performance.now();
+      const res = controller.actualizarStock(idProducto, delta);
+      const dt = performance.now() - t0;
+      updateRnfIndicators(dt);
+
+      if (!res.ok) {
+        setFeedback('feedback-rf2', res.mensaje, true);
+        return;
+      }
+
+      if (getElement('mov-cantidad')) getElement('mov-cantidad').value = '1';
+      saveDraftState();
+      renderAll();
+      setFeedback('feedback-rf2', `${res.mensaje} (${dt.toFixed(2)} ms)`, false);
+    });
+  }
+
+  const tbody = getElement('tabla-existencias-body');
+  if (tbody) {
+    tbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-id][data-delta]');
+      if (!btn) return;
+      if (!sesionActiva) {
+        setFeedback('feedback-rf2', 'Inicie sesión para realizar ajustes rápidos.', true);
+        return;
+      }
+
+      const idProducto = Number(btn.getAttribute('data-id'));
+      const delta = Number(btn.getAttribute('data-delta'));
+      const t0 = performance.now();
+      const res = controller.actualizarStock(idProducto, delta);
+      const dt = performance.now() - t0;
+      updateRnfIndicators(dt);
+
+      if (!res.ok) {
+        setFeedback('feedback-rf2', res.mensaje, true);
+      } else {
+        setFeedback('feedback-rf2', `${res.mensaje} (${dt.toFixed(2)} ms)`, false);
+      }
+      renderAll();
     });
   }
 
