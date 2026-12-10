@@ -163,6 +163,19 @@ function restoreDraftState() {
   }
 }
 
+function formatAlertText(alerta, todosProductos) {
+  if (alerta.mensaje && String(alerta.mensaje).trim().length > 0) {
+    return String(alerta.mensaje).trim();
+  }
+  const prod = todosProductos.find((p) => Number(p.idProducto) === Number(alerta.idProducto));
+  if (prod) {
+    return prod.cantidadStock === 0
+      ? `Stock agotado para ${prod.nombre} (${prod.codigo}): 0 / mín. ${prod.stockMinimo}`
+      : `Stock bajo mínimo para ${prod.nombre} (${prod.codigo}): ${prod.cantidadStock} / mín. ${prod.stockMinimo}`;
+  }
+  return `Producto #${alerta.idProducto} en o bajo el stock mínimo`;
+}
+
 function renderAll() {
   renderSessionUI();
 
@@ -278,13 +291,16 @@ function renderAll() {
       alertsContainer.innerHTML = '<p class="empty-state">Sin alertas activas de stock mínimo.</p>';
     } else {
       alertsContainer.innerHTML = alertas
-        .map(
-          (a) => `
-          <div class="alert-item alert-${String(a.nivelSeveridad).toLowerCase()}">
-            <strong>[${a.nivelSeveridad}]</strong> ${a.mensaje}
-          </div>
-        `
-        )
+        .map((a) => {
+          const sev = a.nivelSeveridad === 'CRITICO' ? 'CRITICO' : 'ADVERTENCIA';
+          const texto = formatAlertText(a, todosProductos);
+          return `
+            <div class="alert-item alert-${sev.toLowerCase()}">
+              <span class="alert-badge">[${sev}]</span>
+              <span class="alert-text">${texto}</span>
+            </div>
+          `;
+        })
         .join('');
     }
   }
